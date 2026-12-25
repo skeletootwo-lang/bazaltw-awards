@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BAZALTW AWARDS 2026</title>
+<style>
+:root{--bg:#090909;--panel:#171717;--gold:#d8b66a;--gold2:#f0d99b;--muted:#aaa397;--line:rgba(216,182,106,.25)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,rgba(170,125,45,.15),transparent 40%),var(--bg);color:#f5f1e8;font:15px Arial,sans-serif}
+header{padding:18px 6%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;background:#0b0b0bee;backdrop-filter:blur(12px);z-index:2}
+.brand{font-weight:900;letter-spacing:3px}.brand span{color:var(--gold)}button{cursor:pointer;border:1px solid var(--line);background:#171717;color:var(--gold2);padding:12px 16px;border-radius:4px;font-weight:bold}
+button.primary{background:linear-gradient(135deg,#f0d99b,#b88d3d);color:#17130c;border:0}
+button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1100px;margin:auto;padding:55px 20px 80px}
+.hero{text-align:center;padding:35px 0 55px}.eyebrow{color:var(--gold);letter-spacing:4px;font-size:11px}
+h1{font-size:clamp(38px,7vw,76px);margin:18px 0 10px;line-height:1}.year{display:block;color:var(--gold);font:italic  .8em Georgia,serif}
+p.lead{color:#bbb3a6;line-height:1.6;max-width:600px;margin:15px auto}
+.status{color:var(--gold2);font-size:12px;margin-top:22px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
+#message{padding:12px 14px;border:1px solid var(--line);background:#15130f;color:#e8d8ae;border-radius:4px;display:none;margin:15px 0}
+.nomination{border:1px solid var(--line);background:linear-gradient(145deg,#191919,#101010);padding:22px;margin:16px 0;border-radius:5px}
+.nomination h2{font:26px Georgia,serif;margin:0 0 15px;color:var(--gold2)}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.option{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid #333;border-radius:4px;background:#111;cursor:pointer;min-height:54px}
+.option:has(input:checked){border-color:var(--gold);background:#211c12}
+.option input{accent-color:#d8b66a;margin-top:3px}
+.option a{color:var(--gold2);font-size:12px;display:inline-block;margin-top:5px}
+.small{color:var(--muted);font-size:12px;line-height:1.5}
+#votingArea[hidden],#signedOut[hidden]{display:none}
+footer{border-top:1px solid var(--line);padding:24px 6%;color:#80796e;font-size:11px;display:flex;justify-content:space-between;gap:12px}
+@media(max-width:600px){header{padding:14px 4%}.brand{font-size:12px;letter-spacing:1px}main{padding:30px 14px 55px}.nomination{padding:17px}footer{display:block}footer span{display:block;margin:7px 0}}
+</style>
+</head>
+<body>
+<header><div class="brand">BAZALTW <span>AWARDS</span></div><div><span id="userLabel" class="small">Не авторизован</span> <button id="authButton">Войти через Twitch</button></div></header>
+<main>
+<section class="hero"><div class="eyebrow">ЦЕРЕМОНИЯ ИТОГОВ ГОДА</div><h1>BAZALTW <span class="year">AWARDS 2026</span></h1><p class="lead">Выбери победителей в шести номинациях. Для голосования нужен Twitch-аккаунт.</p><div id="status" class="status">Подключаем сайт к базе данных…</div></section>
+<div id="message" role="status"></div>
+<section id="signedOut"><div class="nomination"><h2>Как проголосовать</h2><p class="small">1. Войди через Twitch. 2. Выбери по одному варианту в каждой номинации. 3. Отправь голоса. Один аккаунт может проголосовать один раз в каждой номинации.</p><button class="primary" id="loginBig">ВОЙТИ ЧЕРЕЗ TWITCH</button></div></section>
+<section id="votingArea" hidden><div class="toolbar"><div><strong>Твои голоса</strong><div class="small">Выбери по одному варианту в каждой категории.</div></div><button id="signOut">Выйти</button></div><form id="voteForm"><div id="nominations"></div><button class="primary" id="submitButton" type="submit">ОТПРАВИТЬ ГОЛОСА</button></form></section>
+</main>
+<footer><span>© 2026 BAZALTW AWARDS</span><span>СООБЩЕСТВО BAZALTW</span></footer>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// ВСТАВЬ СЮДА Project URL и publishable/anon key из Supabase.
+// Никогда не вставляй сюда service_role или secret key.
+const SUPABASE_URL = 'https://bxvxbktxduxzvqogbpjf.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_a-XxWCPzRxHhp2RI6eUaQw_7xV9YnsC';
+
+const $ = (id) => document.getElementById(id);
+const showMessage = (text) => { $('message').textContent = text; $('message').style.display = 'block'; };
+const configured = SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('ВСТАВЬ') && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes('ВСТАВЬ');
+if (!configured) {
+  $('status').textContent = 'Нужно подключить ключи проекта Supabase.';
+  showMessage('Сайт пока не подключён к базе. В README есть инструкция, где взять безопасные публичные данные проекта.');
+} else {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  let currentUser = null;
+  let votingOpen = false;
+
+  async function refresh() {
+    const { data: { user } } = await supabase.auth.getUser();
+    currentUser = user;
+    $('userLabel').textContent = user ? (user.user_metadata?.preferred_username || user.user_metadata?.user_name || 'Ты вошёл через Twitch') : 'Не авторизован';
+    $('authButton').textContent = user ? 'Аккаунт подключён' : 'Войти через Twitch';
+    $('authButton').disabled = !!user;
+    $('signedOut').hidden = !!user;
+    $('votingArea').hidden = !user;
+    const { data: setting, error: settingError } = await supabase.from('voting_settings').select('is_open').eq('id', true).single();
+    if (settingError) { $('status').textContent = 'Не удалось прочитать статус голосования.'; showMessage(settingError.message); return; }
+    votingOpen = setting.is_open;
+    $('status').textContent = votingOpen ? 'ГОЛОСОВАНИЕ ОТКРЫТО' : 'ГОЛОСОВАНИЕ ПОКА ЗАКРЫТО';
+    $('submitButton').disabled = !votingOpen;
+    if (!votingOpen) showMessage('Голосование пока закрыто. Когда организатор откроет его, здесь появится возможность отправить голоса.');
+    await loadNominations();
+  }
+
+  async function loadNominations() {
+    const { data: cats, error: catError } = await supabase.from('categories').select('id,title,sort_order').order('sort_order');
+    if (catError) { showMessage(catError.message); return; }
+    const { data: candidates, error: candidateError } = await supabase.from('candidates').select('id,category_id,name,profile_url,sort_order').order('sort_order');
+    if (candidateError) { showMessage(candidateError.message); return; }
+    $('nominations').innerHTML = '';
+    for (const cat of cats) {
+      const section = document.createElement('section');
+      section.className = 'nomination';
+      const heading = document.createElement('h2');
+      heading.textContent = cat.title;
+      section.appendChild(heading);
+      const opts = document.createElement('div');
+      opts.className = 'options';
+      for (const candidate of candidates.filter(c => c.category_id === cat.id)) {
+        const label = document.createElement('label');
+        label.className = 'option';
+        const radio = document.createElement('input');
+        radio.type = 'radio'; radio.name = `category-${cat.id}`; radio.value = candidate.id; radio.required = true;
+        const text = document.createElement('span');
+        text.textContent = candidate.name;
+        if (candidate.profile_url) {
+          const link = document.createElement('a');
+          link.href = candidate.profile_url; link.target = '_blank'; link.rel = 'noopener';
+          link.textContent = 'Открыть ссылку ↗';
+          link.addEventListener('click', e => e.stopPropagation());
+          text.appendChild(document.createElement('br')); text.appendChild(link);
+        }
+        label.append(radio, text); opts.appendChild(label);
+      }
+      section.appendChild(opts); $('nominations').appendChild(section);
+    }
+  }
+
+  async function login() {
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'twitch', options: { redirectTo: window.location.href.split('#')[0] } });
+    if (error) showMessage(error.message);
+  }
+  $('authButton').addEventListener('click', login);
+  $('loginBig').addEventListener('click', login);
+  $('signOut').addEventListener('click', async () => { await supabase.auth.signOut(); location.reload(); });
+  $('voteForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!currentUser) { showMessage('Сначала войди через Twitch.'); return; }
+    const { data: cats, error } = await supabase.from('categories').select('id').order('sort_order');
+    if (error) { showMessage(error.message); return; }
+    const payload = cats.map(cat => {
+      const chosen = document.querySelector(`input[name="category-${cat.id}"]:checked`);
+      return chosen ? { category_id: cat.id, candidate_id: Number(chosen.value) } : null;
+    });
+    if (payload.some(x => !x)) { showMessage('Выбери по одному кандидату в каждой номинации.'); return; }
+    $('submitButton').disabled = true;
+    const { error: submitError } = await supabase.rpc('submit_awards_votes', { p_votes: payload });
+    if (submitError) {
+      showMessage(submitError.message.includes('one_vote_per_user_per_category') || submitError.code === '23505'
+        ? 'С этого аккаунта голоса уже отправлены. Повторное голосование запрещено.'
+        : submitError.message);
+      $('submitButton').disabled = !votingOpen;
+    } else {
+      showMessage('Голоса успешно сохранены. Спасибо за участие!');
+      document.querySelectorAll('#voteForm input').forEach(input => input.disabled = true);
+      $('submitButton').textContent = 'ГОЛОСА ПРИНЯТЫ';
+    }
+  });
+  supabase.auth.onAuthStateChange(() => { setTimeout(refresh, 0); });
+  refresh();
+}
+</script>
+</body></html>
